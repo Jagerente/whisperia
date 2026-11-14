@@ -866,6 +866,7 @@ impl App {
         online.session.send(ClientMsg::Chat(text.clone()));
         let message = Message::from(&text);
         self.unfurls.ask(&self.runtime, &message);
+        room.chat.keep_draft("");
         room.say(Said {
             from: Some(room.me),
             who: online.name.clone(),
@@ -874,6 +875,14 @@ impl App {
             mine: true,
         });
         self.forget_old_previews();
+    }
+
+    pub fn keep_chat_draft(&mut self, typed: &str) {
+        if let Stage::Online(online) = &mut self.stage {
+            if let Some(room) = &mut online.room {
+                room.chat.keep_draft(typed);
+            }
+        }
     }
 
     pub fn preview_of(&self, url: &Url) -> Option<&Arc<LinkPreview>> {

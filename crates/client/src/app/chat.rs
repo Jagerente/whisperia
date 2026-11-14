@@ -61,6 +61,7 @@ pub struct Chat {
     written: u64,
     heard: u64,
     hidden: HashSet<(u64, Url)>,
+    draft: String,
 }
 
 impl Chat {
@@ -70,6 +71,14 @@ impl Chat {
 
     pub fn heard(&self) -> u64 {
         self.heard
+    }
+
+    pub fn draft(&self) -> &str {
+        &self.draft
+    }
+
+    pub(super) fn keep_draft(&mut self, typed: &str) {
+        typed.clone_into(&mut self.draft);
     }
 
     pub fn links(&self) -> impl Iterator<Item = &Url> {
@@ -229,6 +238,16 @@ mod tests {
             faces(&chat),
             [(Some(12), Avatar::Owl), (Some(9), Avatar::Panda)]
         );
+    }
+
+    #[test]
+    fn what_is_typed_and_not_sent_is_kept_with_the_chat() {
+        let mut chat = Chat::default();
+        chat.keep_draft("half a tho");
+        chat.say(said(7, "Fox", Avatar::Fox, "hi"));
+        assert_eq!(chat.clone().draft(), "half a tho");
+        chat.keep_draft("");
+        assert_eq!(chat.draft(), "");
     }
 
     #[test]
