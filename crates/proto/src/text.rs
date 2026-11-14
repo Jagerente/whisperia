@@ -87,6 +87,12 @@ impl Name {
     }
 }
 
+impl ChatText {
+    pub fn chars_written(raw: &str) -> usize {
+        chat_as_written(raw).chars().count()
+    }
+}
+
 impl fmt::Display for Name {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -194,13 +200,32 @@ fn clean_name(raw: &str) -> Option<String> {
     (!bounded.is_empty()).then(|| bounded.to_owned())
 }
 
-fn clean_chat(raw: &str) -> Option<String> {
+fn printable_in_lines(c: char) -> char {
+    match c {
+        '\n' | '\r' => '\n',
+        other => printable(other),
+    }
+}
+
+fn chat_as_written(raw: &str) -> String {
     let visible: String = raw
+        .replace("\r\n", "\n")
         .chars()
         .filter(|c| !is_invisible(*c))
-        .map(printable)
+        .map(printable_in_lines)
         .collect();
-    let bounded: String = visible.trim_start().chars().take(MAX_CHAT_CHARS).collect();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in visible.trim().split('\n').map(str::trim_end) {
+        let after_a_blank_one = lines.last().is_some_and(|before| before.is_empty());
+        if !(line.is_empty() && after_a_blank_one) {
+            lines.push(line);
+        }
+    }
+    lines.join("\n")
+}
+
+fn clean_chat(raw: &str) -> Option<String> {
+    let bounded: String = chat_as_written(raw).chars().take(MAX_CHAT_CHARS).collect();
     let bounded = bounded.trim_end();
     (!bounded.is_empty()).then(|| bounded.to_owned())
 }
@@ -250,6 +275,24 @@ mod tests {
             ChatText::new(&padded).unwrap().chars().count(),
             MAX_CHAT_CHARS
         );
+    }
+
+    #[test]
+    fn a_message_keeps_its_lines_and_one_blank_line_between_them() {
+        assert_eq!(
+            ChatText::new("one\r\ntwo\rthree\n\n\n\n \nfour  \n").unwrap(),
+            "one\ntwo\nthree\n\nfour"
+        );
+        assert_eq!(ChatText::new("\n\n a\tb \n").unwrap(), "a b");
+    }
+
+    #[test]
+    fn the_characters_of_a_message_are_counted_as_they_will_be_sent() {
+        assert_eq!(ChatText::chars_written("  hi\u{200B} \n"), 2);
+        assert_eq!(ChatText::chars_written("a\r\nb"), 3);
+        assert_eq!(ChatText::chars_written(" \n "), 0);
+        let long = "я".repeat(MAX_CHAT_CHARS + 7);
+        assert_eq!(ChatText::chars_written(&long), MAX_CHAT_CHARS + 7);
     }
 
     #[test]
