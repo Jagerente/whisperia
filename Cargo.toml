@@ -3,12 +3,14 @@ resolver = "2"
 members = ["crates/proto", "crates/server", "crates/client", "crates/winmedia", "crates/e2e"]
 # `cargo build` leaves out the tests: e2e turns on the client's `testing` feature, which must not reach the release exe.
 default-members = ["crates/proto", "crates/server", "crates/client", "crates/winmedia"]
+exclude = ["vendor"]
+
 [workspace.package]
 version = "1.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/jagerente/whisperia"
-rust-version = "1.85"
+rust-version = "1.92"
 
 [workspace.dependencies]
 whisperia-proto = { path = "crates/proto" }
@@ -26,6 +28,10 @@ clap = { version = "4", features = ["derive", "env"] }
 directories = "6"
 mdns-sd = "0.21"
 sha2 = "0.10"
+
+# The window's renderer, with one addition: a texture that is already on the video card can be drawn as an image.
+[patch.crates-io]
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 [workspace.lints.rust]
 # `deny`, not `forbid`: the small FFI modules in `client/src/desktop` allow it for themselves.
