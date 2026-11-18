@@ -8,7 +8,6 @@ pub struct Page {
     pub title: Option<String>,
     pub description: Option<String>,
     pub picture: Option<String>,
-    pub colour: Option<u32>,
 }
 
 impl Page {
@@ -45,7 +44,6 @@ impl Page {
                 "twitter:image:src",
             ])
             .map(|picture| picture.trim().to_owned()),
-            colour: meta(&["theme-color"]).and_then(|colour| colour_of(&colour)),
         }
     }
 
@@ -207,22 +205,12 @@ fn clean(text: &str, most: usize) -> Option<String> {
     Some(format!("{}...", cut.trim_end()))
 }
 
-fn colour_of(text: &str) -> Option<u32> {
-    let hex = text.trim().strip_prefix('#')?;
-    let full = match hex.len() {
-        3 => hex.chars().flat_map(|c| [c, c]).collect(),
-        6 => hex.to_owned(),
-        _ => return None,
-    };
-    u32::from_str_radix(&full, 16).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn open_graph_tags_give_the_site_title_description_picture_and_colour() {
+    fn open_graph_tags_give_the_site_title_description_and_picture() {
         let page = Page::read(
             r##"<!doctype html><html><head>
             <title>Ignored when og:title is there</title>
@@ -230,7 +218,6 @@ mod tests {
             <meta property="og:title" content="jagerente/whisperia">
             <meta property="og:description" content="Voice chat with screen sharing.">
             <meta property="og:image" content="https://example.org/card.png" />
-            <meta name="theme-color" content="#1e2433">
             </head><body><meta property="og:title" content="not in the head"></body></html>"##,
         );
         assert_eq!(
@@ -240,7 +227,6 @@ mod tests {
                 title: Some("jagerente/whisperia".into()),
                 description: Some("Voice chat with screen sharing.".into()),
                 picture: Some("https://example.org/card.png".into()),
-                colour: Some(0x1e2433),
             }
         );
     }
@@ -292,14 +278,6 @@ mod tests {
             Page::read("<meta property=\"og:title\" content=\"  \">"),
             Page::default()
         );
-    }
-
-    #[test]
-    fn a_colour_is_three_or_six_hex_digits() {
-        assert_eq!(colour_of("#fff"), Some(0xffffff));
-        assert_eq!(colour_of(" #FF0054 "), Some(0xff0054));
-        assert_eq!(colour_of("red"), None);
-        assert_eq!(colour_of("#12345"), None);
     }
 
     #[test]

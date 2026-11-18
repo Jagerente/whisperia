@@ -26,7 +26,6 @@ pub struct LinkPreview {
     pub title: Option<String>,
     pub description: Option<String>,
     pub picture: Option<Picture>,
-    pub colour: Option<u32>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -218,7 +217,6 @@ impl Previews for Web {
             title: page.title,
             description: page.description,
             picture,
-            colour: page.colour,
         })
     }
 }

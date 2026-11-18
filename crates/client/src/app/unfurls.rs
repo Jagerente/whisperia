@@ -111,7 +111,6 @@ mod tests {
             title: Some(title.into()),
             description: None,
             picture: None,
-            colour: None,
         }
     }
 
