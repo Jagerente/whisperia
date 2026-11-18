@@ -150,7 +150,8 @@ fn what_is_listed_has_a_picture_and_can_be_shown() {
     assert!(windows == 0 || !icons.is_empty());
     for icon in &icons {
         assert_eq!((icon.width, icon.height), (32, 32));
-        let solid = icon.rgba.chunks_exact(4).filter(|p| p[3] > 200).count();
+        let (pixels, _) = icon.rgba.as_chunks::<4>();
+        let solid = pixels.iter().filter(|p| p[3] > 200).count();
         assert!(solid > 32, "an icon is more than a few dots: {solid}");
     }
     assert_eq!(
@@ -158,7 +159,8 @@ fn what_is_listed_has_a_picture_and_can_be_shown() {
         (preview.width * preview.height * 4) as usize
     );
     assert!(preview.width <= 384 && preview.height <= 240);
-    let brightest = preview.rgba.chunks_exact(4).flat_map(|p| &p[..3]).max();
+    let (pixels, _) = preview.rgba.as_chunks::<4>();
+    let brightest = pixels.iter().flat_map(|p| &p[..3]).max();
     assert!(brightest > Some(&60), "{brightest:?}");
     for source in &listed {
         if let ListedSource::Window { title, .. } = source {

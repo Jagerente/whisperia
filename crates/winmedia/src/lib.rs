@@ -5,6 +5,7 @@ mod convert;
 mod d3d;
 mod decode;
 mod encode;
+mod import;
 mod mf;
 #[cfg(feature = "testing")]
 mod pattern;
@@ -14,16 +15,15 @@ mod share;
 mod shared;
 mod sources;
 mod watch;
-mod wgpu_import;
 
-pub use d3d::AdapterLuid;
+pub use d3d::{adapter_luid, AdapterLuid};
+pub use import::ImportedTextures;
 #[cfg(feature = "testing")]
 pub use pattern::Pattern;
 pub use share::{EndReason, Share, ShareSettings};
 pub use shared::{SharedDecoder, SharedEvent, SharedTextures};
 pub use sources::{icon_of, list_sources, preview_of, ListedSource, Preview, Source, SourceId};
 pub use watch::{WindowNews, WindowWatch};
-pub use wgpu_import::{adapter_luid, ImportedTextures};
 
 #[derive(Debug, Clone)]
 pub struct EncodedFrame {
@@ -51,8 +51,6 @@ pub enum Error {
     NoNv12Output,
     #[error("the H.264 decoder did not decode on the video card")]
     NotOnVideoCard,
-    #[error("the window is not drawn with Direct3D 12")]
-    NotDirect3D12,
     #[error("{0} came back empty")]
     Empty(&'static str),
     #[error("a picture of {0} bytes is too large")]

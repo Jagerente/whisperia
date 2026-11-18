@@ -379,7 +379,9 @@ fn draw_icon(icon: HICON) -> Option<Preview> {
         return None;
     };
     let rgba = unmix(on_black, on_white);
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[3] > 0)
         .then_some(Preview {
             width: ICON_SIZE as u32,
@@ -390,7 +392,9 @@ fn draw_icon(icon: HICON) -> Option<Preview> {
 
 fn unmix(on_black: &[u8], on_white: &[u8]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(on_black.len());
-    for (black, white) in on_black.chunks_exact(4).zip(on_white.chunks_exact(4)) {
+    let (on_black, _) = on_black.as_chunks::<4>();
+    let (on_white, _) = on_white.as_chunks::<4>();
+    for (black, white) in on_black.iter().zip(on_white) {
         let shows_through = (0..3)
             .map(|c| i32::from(white[c]) - i32::from(black[c]))
             .max()
@@ -641,7 +645,9 @@ fn shrink(from: HDC, area: RECT) -> Option<Preview> {
     drawn.as_bool().then_some(())?;
     let rgba = pixels
         .bgra()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
         .collect();
     Some(Preview {

@@ -7,9 +7,8 @@ use windows::{
     core::Interface,
     Win32::Graphics::{
         Direct3D11::{
-            ID3D11Device1, ID3D11Device5, ID3D11DeviceContext4, ID3D11Fence, ID3D11Texture2D,
-            D3D11_CPU_ACCESS_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_TEXTURE2D_DESC,
-            D3D11_USAGE_STAGING,
+            ID3D11Texture2D, D3D11_CPU_ACCESS_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ,
+            D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
         },
         Dxgi::Common::{
             DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC,
@@ -22,13 +21,14 @@ use crate::{
     d3d::Device,
     mf::ComThread,
     present,
-    shared::{ReaderQueue, SharedTextures},
     sources::{list_sources, ListedSource, Source},
-    Context, EncodedFrame, EndReason, Error, Share, ShareSettings, SharedDecoder, SharedEvent,
+    Context, EncodedFrame, EndReason, Error, ImportedTextures, Share, ShareSettings, SharedDecoder,
+    SharedEvent,
 };
 
 const FPS: u32 = 60;
 const PATIENCE: Duration = Duration::from_secs(3);
+const UNWATCHED: u64 = 30;
 
 #[derive(Debug, Clone)]
 pub struct Report {
@@ -56,6 +56,8 @@ pub enum Failure {
     Ended(EndReason),
     #[error("the decoder showed a {shown:?} picture of a {sent:?} stream")]
     WrongSize { shown: (u32, u32), sent: (u32, u32) },
+    #[error("the decoder wrote nothing for {0:?} while the reader drew nothing")]
+    HeldUp(Duration),
 }
 
 enum Seen {
@@ -134,6 +136,7 @@ pub fn roundtrip(frames: usize, bitrate: u32) -> Result<Report, Failure> {
     let mut pushed = None;
     let mut reader = None;
     let mut shown = 0;
+    let mut written = 0u64;
     while shown < frames {
         match next(&seen, "a picture")? {
             Seen::Encoded(frame) => {
@@ -149,7 +152,12 @@ pub fn roundtrip(frames: usize, bitrate: u32) -> Result<Report, Failure> {
                 decoder.push(frame.data, frame.keyframe);
             }
             Seen::Decoded(SharedEvent::Textures(shared)) => {
-                reader = Some(Reader::open(&device, shared)?);
+                reader = Some(ImportedTextures::open(
+                    &device.device,
+                    &device.context,
+                    shared,
+                )?);
+                written = 0;
             }
             Seen::Decoded(SharedEvent::Picture) => {
                 if let Some(at) = pushed.take() {
@@ -159,6 +167,7 @@ pub fn roundtrip(frames: usize, bitrate: u32) -> Result<Report, Failure> {
                     reader.take()?;
                 }
                 shown += 1;
+                written += 1;
                 if asked.is_none() {
                     asked = Some(Instant::now());
                     share.request_keyframe();
@@ -175,22 +184,43 @@ pub fn roundtrip(frames: usize, bitrate: u32) -> Result<Report, Failure> {
     report.keyframe_ms = keyframe_times.average_and_most();
     report.decode_ms = decode_times.average_and_most();
 
-    let reader = present(reader, "the shared textures")?;
-    let shown_size = reader.shared.size();
+    let mut reader = present(reader, "the shared textures")?;
+    let mut unwatched = 0;
+    while unwatched < UNWATCHED {
+        match next(&seen, "a picture nobody takes")? {
+            Seen::Encoded(frame) => decoder.push(frame.data, frame.keyframe),
+            Seen::Decoded(SharedEvent::Picture) => unwatched += 1,
+            Seen::Decoded(SharedEvent::NeedKeyframe) => share.request_keyframe(),
+            Seen::Decoded(SharedEvent::Textures(shared)) => {
+                return Err(Failure::WrongSize {
+                    shown: shared.size(),
+                    sent: size,
+                })
+            }
+            Seen::Decoded(SharedEvent::Failed(e)) => return Err(e.into()),
+            Seen::Ended(reason) => return Err(Failure::Ended(reason)),
+        }
+    }
+    if !reader.written_within(written + unwatched, PATIENCE)? {
+        return Err(Failure::HeldUp(PATIENCE));
+    }
+    reader.take()?;
+    let shown_size = reader.size();
     if shown_size != size {
         return Err(Failure::WrongSize {
             shown: shown_size,
             sent: size,
         });
     }
-    let texture = present(
-        reader
-            .shared
-            .held()
-            .and_then(|held| reader.textures.get(held)),
+    let view = present(
+        reader.held().and_then(|held| reader.views().get(held)),
         "the picture shown",
     )?;
-    let received = read_back(&device, texture, DXGI_FORMAT_R8G8B8A8_UNORM, size)?;
+
+    let texture: ID3D11Texture2D = unsafe { view.GetResource() }
+        .and_then(|resource| resource.cast())
+        .context("the texture of the picture shown")?;
+    let received = read_back(&device, &texture, DXGI_FORMAT_R8G8B8A8_UNORM, size)?;
     drop(share);
     let afterwards = screenshot(&device, &Source::open(id)?, size)?;
     let received = rgb_of_rgba(&received);
@@ -211,14 +241,18 @@ const NEIGHBOURS: [(isize, isize); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 fn rgb_of_bgra(pixels: &[u8]) -> Vec<[f64; 3]> {
     pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| [p[2], p[1], p[0]].map(f64::from))
         .collect()
 }
 
 fn rgb_of_rgba(pixels: &[u8]) -> Vec<[f64; 3]> {
     pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| [p[0], p[1], p[2]].map(f64::from))
         .collect()
 }
@@ -284,64 +318,6 @@ fn screenshot(device: &Device, source: &Source, size: (u32, u32)) -> Result<Vec<
                 size,
             )?);
         }
-    }
-}
-
-struct D3d11Fences {
-    context: ID3D11DeviceContext4,
-    written: ID3D11Fence,
-    read: ID3D11Fence,
-}
-
-impl ReaderQueue for D3d11Fences {
-    fn signal_read(&self, value: u64) -> Result<(), Error> {
-        unsafe { self.context.Signal(&self.read, value) }.context("signalling the read fence")
-    }
-
-    fn wait_written(&self, value: u64) -> Result<(), Error> {
-        unsafe { self.context.Wait(&self.written, value) }.context("waiting for the picture")
-    }
-}
-
-struct Reader {
-    textures: Vec<ID3D11Texture2D>,
-    shared: SharedTextures,
-    fences: D3d11Fences,
-}
-
-impl Reader {
-    fn open(device: &Device, shared: SharedTextures) -> Result<Self, Error> {
-        let device1: ID3D11Device1 = device.device.cast().context("ID3D11Device1")?;
-        let device5: ID3D11Device5 = device.device.cast().context("ID3D11Device5")?;
-        let textures = shared
-            .textures
-            .iter()
-            .map(|handle| {
-                unsafe { device1.OpenSharedResource1(handle.raw()) }
-                    .context("opening a shared texture")
-            })
-            .collect::<Result<_, _>>()?;
-        let fence = |handle: &crate::shared::SharedHandle| -> Result<ID3D11Fence, Error> {
-            let mut fence = None;
-
-            unsafe { device5.OpenSharedFence(handle.raw(), &mut fence) }
-                .context("opening a shared fence")?;
-            present(fence, "the shared fence")
-        };
-        let fences = D3d11Fences {
-            context: device.context4()?,
-            written: fence(&shared.written)?,
-            read: fence(&shared.read)?,
-        };
-        Ok(Self {
-            textures,
-            shared,
-            fences,
-        })
-    }
-
-    fn take(&mut self) -> Result<Option<usize>, Error> {
-        self.shared.take(&self.fences)
     }
 }
 

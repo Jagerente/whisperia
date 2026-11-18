@@ -16,8 +16,6 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# The window reads the shared textures through wgpu: the version is the one its renderer uses.
-wgpu = { version = "30", default-features = false, features = ["dx12"] }
 # `#[implement]` expands to paths in `windows_core`.
 windows-core = "0.62"
 
@@ -32,7 +30,6 @@ features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_Direct3D12",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",

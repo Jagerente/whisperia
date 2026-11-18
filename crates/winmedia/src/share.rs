@@ -28,7 +28,7 @@ impl ShareSettings {
     pub const LARGEST: (u32, u32) = (4096, 2304);
 
     pub fn new(size: (u32, u32), fps: u32, bitrate: u32) -> Result<Self, Error> {
-        let even = size.0 % 2 == 0 && size.1 % 2 == 0;
+        let even = size.0.is_multiple_of(2) && size.1.is_multiple_of(2);
         let fits =
             (1..=Self::LARGEST.0).contains(&size.0) && (1..=Self::LARGEST.1).contains(&size.1);
         match even && fits && fps > 0 && bitrate > 0 {

@@ -49,6 +49,15 @@ impl AdapterLuid {
     }
 }
 
+pub fn adapter_luid(device: &ID3D11Device) -> Result<AdapterLuid, Error> {
+    let dxgi: IDXGIDevice = device.cast().context("IDXGIDevice")?;
+
+    let adapter = unsafe { dxgi.GetAdapter() }.context("asking for the video card")?;
+
+    let desc = unsafe { adapter.GetDesc() }.context("describing the video card")?;
+    Ok(AdapterLuid::of(desc.AdapterLuid))
+}
+
 pub(crate) struct Device {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
@@ -107,12 +116,7 @@ impl Device {
     }
 
     pub fn adapter(&self) -> Result<AdapterLuid, Error> {
-        let dxgi: IDXGIDevice = self.device.cast().context("IDXGIDevice")?;
-
-        let adapter = unsafe { dxgi.GetAdapter() }.context("asking for the video card")?;
-
-        let desc = unsafe { adapter.GetDesc() }.context("describing the video card")?;
-        Ok(AdapterLuid::of(desc.AdapterLuid))
+        adapter_luid(&self.device)
     }
 
     pub fn winrt(&self) -> Result<IDirect3DDevice, Error> {
