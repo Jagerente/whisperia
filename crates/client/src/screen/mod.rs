@@ -28,12 +28,15 @@ use crate::{
 pub enum ScreenError {
     #[error("showing the screen is not available on this system")]
     Unsupported,
-    #[error("this PC has no Direct3D 12")]
-    NeedsDirect3D12,
+    #[error("the window has no video card to show the screen with")]
+    NoDevice,
+    #[error("the window has a new video card device")]
+    DeviceReplaced,
+    #[cfg(windows)]
+    #[error("the window cannot show the picture: {0}")]
+    NotShown(#[from] gpui_windows::external_image::BindError),
     #[error("cannot start a thread: {0}")]
     Thread(#[from] std::io::Error),
-    #[error("the window cannot show the picture: {0}")]
-    NotShown(#[from] slint::wgpu_30::TextureImportError),
     #[cfg(windows)]
     #[error("{0}")]
     Media(#[from] whisperia_winmedia::Error),

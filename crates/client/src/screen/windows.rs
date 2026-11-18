@@ -206,6 +206,6 @@ impl ScreenBackend for WinScreen {
     }
 
     fn view(&self, _: PeerId, _: ViewerEvents) -> Result<Arc<dyn ViewerHandle>, ScreenError> {
-        Err(ScreenError::NeedsDirect3D12)
+        Err(ScreenError::NoDevice)
     }
 }

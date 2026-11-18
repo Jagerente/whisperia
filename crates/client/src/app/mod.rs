@@ -333,6 +333,10 @@ impl App {
         self.tray
     }
 
+    pub(crate) fn hears_hotkeys(&self) -> bool {
+        self.desktop.is_some()
+    }
+
     pub fn room(&self) -> Option<&InRoom> {
         match &self.stage {
             Stage::Online(online) => online.room.as_ref(),

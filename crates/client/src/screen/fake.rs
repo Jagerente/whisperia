@@ -399,7 +399,7 @@ impl ScreenBackend for FakeScreen {
 
     fn view(&self, _: PeerId, events: ViewerEvents) -> Result<Arc<dyn ViewerHandle>, ScreenError> {
         if self.cannot_view.load(Ordering::Relaxed) {
-            return Err(ScreenError::NeedsDirect3D12);
+            return Err(ScreenError::NoDevice);
         }
         let viewer = Arc::new(FakeViewer {
             shown: Mutex::new(Vec::new()),

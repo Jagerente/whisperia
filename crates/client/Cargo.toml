@@ -48,29 +48,23 @@ tract-onnx-opl = "=0.21.4"
 tract-pulse = "=0.21.4"
 tract-pulse-opl = "=0.21.4"
 
-# The window. Skia on wgpu is the renderer that was measured to be cheap enough (FemtoVG costs six
-# times the CPU per frame) and the one that takes the decoder's textures without a copy; wgpu's
-# version is Slint's. The software renderer is what is left on a PC where Direct3D 12 does not
-# start. The testing backend is what `gui::Harness` drives the window with, without a screen; it
-# follows Slint's version exactly and comes only with the `testing` feature, like the harness.
-slint = { version = "1.18", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "renderer-software", "software-renderer-systemfonts", "software-renderer-path", "unstable-wgpu-30", "unstable-winit-030", "accessibility", "image-default-formats"] }
-i-slint-backend-testing = { version = "=1.18.0", features = ["renderer-skia"], optional = true }
-pollster = "0.4"
-png = { version = "0.17", optional = true }
+# The window: GPUI, drawn by Direct3D 11. `gui::Harness` drives it without a screen through GPUI's
+# test platform, with a renderer of its own for the pictures; both come only with `testing`.
+gpui-kit = "0.9.1"
+gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.12", features = ["test-support"], optional = true }
+futures = "0.3"
 
 [features]
-testing = ["dep:i-slint-backend-testing", "dep:png"]
+testing = ["gpui-kit/test-support", "dep:gpui_wgpu"]
 
 [target.'cfg(windows)'.dependencies]
 whisperia-winmedia.workspace = true
+gpui_windows = { package = "gpui-pre-windows", version = "=0.3.12" }
 arboard = { version = "3.6", default-features = false }
 wasapi = "0.24"
 global-hotkey = "0.8"
 tray-icon = { version = "0.25", default-features = false }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_Recovery", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
-
-[build-dependencies]
-slint-build = "1.18"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

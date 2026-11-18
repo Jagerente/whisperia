@@ -135,8 +135,9 @@ mod tests {
 
     fn attenuation_db(chain: &mut MicChain, sound: &[f32], judged_from: usize) -> f32 {
         let (mut before, mut after) = (0.0, 0.0);
-        for (n, input) in sound.chunks_exact(FRAME_SAMPLES).enumerate() {
-            let mut frame: [f32; FRAME_SAMPLES] = std::array::from_fn(|i| input[i]);
+        let (frames, _) = sound.as_chunks::<FRAME_SAMPLES>();
+        for (n, input) in frames.iter().enumerate() {
+            let mut frame = *input;
             chain.process(&mut frame, STRONG, false);
             if n >= judged_from {
                 before += input.iter().map(|s| s * s).sum::<f32>();
