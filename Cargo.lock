@@ -9452,7 +9452,7 @@ dependencies = [
 
 [[package]]
 name = "whisperia"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -9505,7 +9505,7 @@ dependencies = [
 
 [[package]]
 name = "whisperia-e2e"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "mdns-sd",
  "quinn",
@@ -9520,7 +9520,7 @@ dependencies = [
 
 [[package]]
 name = "whisperia-proto"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "postcard",
  "serde",
@@ -9530,7 +9530,7 @@ dependencies = [
 
 [[package]]
 name = "whisperia-server"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -9553,7 +9553,7 @@ dependencies = [
 
 [[package]]
 name = "whisperia-winmedia"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "thiserror 2.0.20",
  "tracing",
