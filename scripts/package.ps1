@@ -38,7 +38,7 @@ function Install-File([string]$source, [string]$folder) {
 
 $packages = @(
     @{ Role = 'client'; Exes = @('whisperia.exe')
-       Runtime = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') },
+       Runtime = @('vcruntime140.dll') },
     @{ Role = 'server'; Exes = @('whisperia-server.exe')
        Runtime = @('vcruntime140.dll') }
 )
