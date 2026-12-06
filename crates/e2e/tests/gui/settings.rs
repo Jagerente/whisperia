@@ -91,8 +91,8 @@ fn the_audio_tab_puts_the_microphone_first() {
     let (gain_x, gain_y) = middle_of(&panda, "Microphone gain");
     let (_, auto_y) = middle_of(&panda, "Automatic gain control");
     assert!(
-        (meter_x - gain_x).abs() < 1.0 && meter_y < gain_y && (gain_y - auto_y).abs() < 1.0,
-        "the level stands over the gain, auto next to it: ({meter_x}, {meter_y}), ({gain_x}, {gain_y}), {auto_y}"
+        (meter_x - gain_x).abs() < 1.0 && meter_y < auto_y && auto_y < gain_y,
+        "the level, what sets the gain, and the gain under the level: ({meter_x}, {meter_y}), {auto_y}, ({gain_x}, {gain_y})"
     );
     let test = middle_of(&panda, "Test the microphone");
     assert!(
@@ -128,6 +128,39 @@ fn the_audio_tab_puts_the_microphone_first() {
 }
 
 #[test]
+fn the_microphone_test_moves_the_level_until_the_tab_is_left() {
+    let mut panda = audio_settings();
+    assert_eq!(panda.value_of("Microphone level").as_deref(), Some("0"));
+    press(&mut panda, "Test the microphone");
+    wait_until(&mut panda, "the level moving", |ui| {
+        ui.value_of("Microphone level").as_deref() != Some("0")
+    });
+
+    press(&mut panda, "General");
+    wait_for_switch(&mut panda, "General", true);
+    press(&mut panda, "Audio");
+    wait_until(&mut panda, "the test stopped by leaving the tab", |ui| {
+        ui.has("Test the microphone")
+    });
+    wait_for_value(&mut panda, "Microphone level", "0");
+}
+
+#[test]
+fn a_device_picker_says_whether_its_list_is_unfolded() {
+    let mut panda = audio_settings();
+    assert_eq!(panda.is_unfolded("Microphone"), Some(false));
+    press(&mut panda, "Microphone");
+    wait_until(&mut panda, "the list of microphones", |ui| {
+        ui.is_unfolded("Microphone") == Some(true) && ui.has("Fake microphone")
+    });
+    assert_eq!(panda.is_unfolded("Speakers"), Some(false));
+    press(&mut panda, "Fake microphone");
+    wait_until(&mut panda, "the list folded", |ui| {
+        ui.is_unfolded("Microphone") == Some(false) && !ui.has("System default")
+    });
+}
+
+#[test]
 fn a_microphone_is_chosen_from_the_picker_and_kept() {
     let mut panda = audio_settings();
     assert_eq!(
@@ -147,7 +180,11 @@ fn a_microphone_is_chosen_from_the_picker_and_kept() {
         Some("Fake microphone")
     );
 
-    type_into(&mut panda, "Speakers", "Fake speaker");
+    press(&mut panda, "Speakers");
+    wait_until(&mut panda, "the list of speakers", |ui| {
+        ui.has("Fake speaker")
+    });
+    press(&mut panda, "Fake speaker");
     wait_for_value(&mut panda, "Speakers", "Fake speaker");
     assert_eq!(
         panda.saved_settings().output_device.as_deref(),
@@ -169,6 +206,29 @@ fn noise_suppression_names_what_powers_it() {
     });
     press(&mut panda, "Noise suppression: Off");
     wait_until_text_gone(&mut panda, "Powered by");
+}
+
+#[test]
+fn the_name_of_what_powers_noise_suppression_stands_on_the_line_of_its_words() {
+    let mut panda = audio_settings();
+    press(&mut panda, "Noise suppression: Light");
+    wait_for_text(&mut panda, "RNNoise");
+    let middle = |(_, top, _, height): (f32, f32, f32, f32)| top + height / 2.0;
+    let words = middle(panda.text_bounds("Powered by")[0]);
+    let name = middle(panda.text_bounds("RNNoise")[0]);
+    assert!(
+        (words - name).abs() < 0.5,
+        "\"RNNoise\" stands at {name}, its words at {words}"
+    );
+    picture(&panda, "05d-noise-credit");
+}
+
+#[test]
+fn the_credit_for_noise_suppression_is_written_in_grey() {
+    let mut panda = audio_settings();
+    press(&mut panda, "Noise suppression: Light");
+    wait_for(&mut panda, "[link] Powered by RNNoise");
+    assert!(is_grey(settled_colour(&mut panda, "Powered by RNNoise")));
 }
 
 #[test]
@@ -201,7 +261,11 @@ fn notification_switches_are_kept() {
 fn automatic_gain_takes_over_the_gain_slider() {
     let mut panda = audio_settings();
     assert_eq!(panda.is_on("Automatic gain control"), Some(true));
-    slide(&mut panda, "Microphone gain", 6.0);
+    let (left, _, width, _) = panda.bounds("Microphone gain").unwrap();
+    let (_, line) = middle_of(&panda, "Microphone gain");
+    panda.tap_at(left + width * 0.9, line);
+    panda.tick();
+    assert_eq!(panda.value_of("Microphone gain").as_deref(), Some("0"));
     press(&mut panda, "Automatic gain control");
     wait_for_switch(&mut panda, "Automatic gain control", false);
     wait_for_value(&mut panda, "Microphone gain", "0");
@@ -273,18 +337,21 @@ fn the_about_tab_opens_the_source_code_on_github() {
 }
 
 #[test]
-fn the_fine_print_opens_the_licence_and_slint() {
+fn the_fine_print_opens_the_licence_and_what_the_window_is_built_with() {
     let mut panda = about();
     press(
         &mut panda,
         "Free software under the GNU GPL 3.0 or later, with no warranty",
     );
-    press(&mut panda, "Made with Slint");
-    wait_until(&mut panda, "the licence and Slint opened", |ui| {
+    press(
+        &mut panda,
+        "Built with GPUI by Zed Industries and GPUI Component",
+    );
+    wait_until(&mut panda, "the licence and GPUI Component opened", |ui| {
         ui.opened()
             == [
                 "https://www.gnu.org/licenses/gpl-3.0.html",
-                "https://slint.dev",
+                "https://github.com/longbridge/gpui-kit",
             ]
     });
 }

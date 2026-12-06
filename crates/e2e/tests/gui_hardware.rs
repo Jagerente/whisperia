@@ -139,7 +139,7 @@ mod hardware {
                     .press("Watch what Raccoon shows")
                     .then_some(Step::FirstPicture),
                 Step::FirstPicture => (hands.pictures_shown() > 0
-                    && hands.screen().contains("[image] Raccoon's screen"))
+                    && hands.screen().contains("[group] Raccoon's screen"))
                 .then_some(Step::Windowed),
                 Step::Windowed if since.elapsed() >= Duration::from_secs(3) => {
                     windowed = hands.pictures_shown();
@@ -165,9 +165,7 @@ mod hardware {
                     let offered = asked
                         .lines()
                         .filter(|line| {
-                            line.ends_with(" (off)")
-                                && !line.starts_with("[button] Resolution: ")
-                                && !line.starts_with("[button] Frames per second: ")
+                            line.starts_with("[listboxoption] ") && line.ends_with(" (off)")
                         })
                         .count();
                     (since.elapsed() > Duration::from_secs(1)).then(|| {
@@ -181,7 +179,7 @@ mod hardware {
                 Step::Sharing if since.elapsed() >= Duration::from_secs(2) => {
                     let room = hands.screen();
                     assert!(
-                        room.contains("\nYou are sharing\n"),
+                        room.contains("\nYou are sharing Screen 1\n"),
                         "the share did not start. The window says:\n{room}"
                     );
                     assert!(

@@ -152,7 +152,7 @@ fn a_reconnect_does_not_ask_for_the_server_password_again() {
     wait_for(&mut panda, "asks for a password");
     type_into(&mut panda, "Password", "correct_pass");
     press(&mut panda, "Connect with this password");
-    wait_for(&mut panda, "[button] New room");
+    wait_for(&mut panda, "[listboxoption] New room");
     press(&mut panda, "Open");
     wait_for(&mut panda, "Panda (you)");
 
@@ -178,7 +178,7 @@ fn a_locked_room_comes_back_locked_after_the_server_restarts() {
     let mut raccoon = window(named("Raccoon"));
     reach(&mut raccoon, &address);
     type_into(&mut raccoon, "Password of Backroom", "owl");
-    press(&mut raccoon, "Password of Backroom");
+    raccoon.enter();
     wait_for(&mut raccoon, "Raccoon (you)");
 
     server.stop();

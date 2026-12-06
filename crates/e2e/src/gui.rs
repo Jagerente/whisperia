@@ -10,7 +10,7 @@ use whisperia::{
     desktop::{DesktopCommand, DesktopEvent, DesktopLink, DesktopStatus},
     discovery::Search,
     dsp::denoise::DenoiseMode,
-    gui::{Harness, Options},
+    gui::{Harness, Options, Token},
     instance::Instance,
     preview::fake::FakePreviews,
     screen::fake::FakeScreen,
@@ -158,6 +158,18 @@ pub fn window_heard(config: Config) -> (Window, FakeBackend) {
     (ui, backend)
 }
 
+fn stuck(ui: &Harness) -> String {
+    if let Some(dir) = std::env::var_os("WW_GUI_PICTURES") {
+        let thread = std::thread::current();
+        let test = thread.name().unwrap_or("test").replace("::", "-");
+        let to = std::path::PathBuf::from(dir).join(format!("stuck-{test}.png"));
+        if let Err(e) = ui.picture(&to) {
+            return format!("{}\n(no picture of it: {e:#})", ui.screen());
+        }
+    }
+    ui.screen()
+}
+
 #[track_caller]
 pub fn wait_until(ui: &mut Harness, what: &str, mut done: impl FnMut(&mut Harness) -> bool) {
     wait_until_within(ui, what, PATIENCE, &mut done);
@@ -179,7 +191,7 @@ pub fn wait_until_within(
         assert!(
             Instant::now() < deadline,
             "{what} never happened. The window says:\n{}",
-            ui.screen()
+            stuck(ui)
         );
         std::thread::sleep(POLL);
     }
@@ -305,6 +317,16 @@ pub fn middle_of(ui: &Harness, label: &str) -> (f32, f32) {
     })
 }
 
+#[track_caller]
+pub fn place_of(ui: &Harness, label: &str) -> (f32, f32, f32, f32) {
+    ui.bounds(label).unwrap_or_else(|| {
+        panic!(
+            "\"{label}\" is not shown. The window says:\n{}",
+            ui.screen()
+        )
+    })
+}
+
 pub fn picture(ui: &Harness, name: &str) {
     if let Some(dir) = std::env::var_os("WW_GUI_PICTURES") {
         let dir = std::path::PathBuf::from(dir);
@@ -336,7 +358,7 @@ pub fn told(commands: &Receiver<DesktopCommand>, wanted: DesktopCommand) {
 pub fn reach(ui: &mut Harness, address: &str) {
     type_into(ui, "Server address", address);
     press(ui, "Connect");
-    wait_for(ui, "[button] New room");
+    wait_for(ui, "[listboxoption] New room");
 }
 
 #[track_caller]
@@ -356,6 +378,13 @@ pub fn say(ui: &mut Harness, text: &str) {
 
 pub type Colour = (i32, i32, i32);
 
+const SAME_COLOUR: u8 = 2;
+
+pub fn looks_like(painted: (u8, u8, u8), token: (u8, u8, u8)) -> bool {
+    let near = |a: u8, b: u8| a.abs_diff(b) <= SAME_COLOUR;
+    near(painted.0, token.0) && near(painted.1, token.1) && near(painted.2, token.2)
+}
+
 pub fn is_grey((r, g, b): Colour) -> bool {
     r.max(g).max(b) - r.min(g).min(b) < 30
 }
@@ -366,6 +395,36 @@ pub fn is_red((r, g, b): Colour) -> bool {
 
 pub fn is_colourful((r, g, b): Colour) -> bool {
     r.max(g).max(b) - r.min(g).min(b) > 40
+}
+
+const INSIDE_THE_EDGE: f32 = 4.0;
+
+fn chosen_of(ui: &Harness, group: &str) -> Vec<String> {
+    ui.labels_starting_with(&format!("{group}: "))
+        .into_iter()
+        .filter(|label| ui.is_on(label) == Some(true))
+        .collect()
+}
+
+fn lifted_of(ui: &Harness, group: &str) -> Vec<String> {
+    let segment = ui.colour(Token::Segment);
+    ui.labels_starting_with(&format!("{group}: "))
+        .into_iter()
+        .filter(|label| {
+            let (x, y, _, height) = place_of(ui, label);
+            ui.colour_at(x + INSIDE_THE_EDGE, y + height / 2.0)
+                .is_ok_and(|drawn| looks_like(drawn, segment))
+        })
+        .collect()
+}
+
+#[track_caller]
+pub fn wait_for_the_chosen_segment_lifted(ui: &mut Harness, group: &str) {
+    let chosen = chosen_of(ui, group);
+    assert_eq!(chosen.len(), 1, "{group} has {chosen:?} chosen");
+    wait_until(ui, &format!("{chosen:?} lifted alone in {group}"), |ui| {
+        lifted_of(ui, group) == chosen
+    });
 }
 
 fn colour_now(ui: &Harness, label: &str) -> Option<Colour> {
@@ -385,7 +444,7 @@ pub fn wait_for_colour(ui: &mut Harness, label: &str, looks_right: impl Fn(Colou
         assert!(
             Instant::now() < deadline,
             "\"{label}\" stays {colour:?}. The window says:\n{}",
-            ui.screen()
+            stuck(ui)
         );
         std::thread::sleep(POLL);
     }
@@ -485,7 +544,7 @@ pub fn two_with_screens() -> TwoWithScreens {
 #[track_caller]
 pub fn open_the_picker(ui: &mut Harness) {
     press(ui, "Share my screen");
-    wait_for(ui, "[button] Screen 2 (off)");
+    wait_for(ui, "[listboxoption] Screen 2 (off)");
     wait_until_gone(ui, "Finding screens and windows");
 }
 

@@ -79,6 +79,38 @@ fn the_others_see_a_new_face_everywhere_and_it_is_not_news() {
     wait_until_text_gone(&mut raccoon, PANDA);
 }
 
+const DARK_INK: u8 = 90;
+
+#[test]
+fn an_animal_stands_out_in_the_light_colours() {
+    let mut panda = window(named("Panda"));
+    panda.use_dark_colours(false);
+    press(&mut panda, "Change your name and face");
+    wait_for_switch(&mut panda, "Profile", true);
+    let ink = panda.darkest_in("Fox").unwrap();
+    assert!(
+        ink < DARK_INK,
+        "the fox is drawn at {ink}, too light to see"
+    );
+}
+
+#[test]
+fn a_click_beside_the_name_lets_the_field_go_and_keeps_the_name() {
+    let mut panda = window(named("Panda"));
+    wait_for_text(&mut panda, "Servers");
+    press(&mut panda, "Change your name and face");
+    wait_for_switch(&mut panda, "Profile", true);
+    type_into(&mut panda, "Your name", "Codependency");
+    assert_eq!(panda.focused().as_deref(), Some("Your name"));
+
+    let (x, y) = middle_of(&panda, "This is what the others see.");
+    panda.tap_at(x, y);
+    wait_until(&mut panda, "the name field let go", |ui| {
+        ui.focused().as_deref() != Some("Your name")
+    });
+    assert_eq!(panda.saved_settings().name, "Codependency");
+}
+
 #[test]
 fn the_profile_keeps_a_name_by_itself_and_refuses_an_empty_one() {
     let mut panda = window(Config {
@@ -108,7 +140,7 @@ fn the_profile_keeps_a_name_by_itself_and_refuses_an_empty_one() {
 
     panda.tap("Your name");
     type_into(&mut panda, "Your name", "");
-    press(&mut panda, "Your name");
+    panda.enter();
     wait_for_text(&mut panda, EMPTY);
     assert!(
         panda.count_text("P") >= 2,

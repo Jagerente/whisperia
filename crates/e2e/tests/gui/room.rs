@@ -1,4 +1,4 @@
-use whisperia::{audio::fake::FakeBackend, gui::Harness};
+use whisperia::{audio::fake::FakeBackend, desktop::DesktopLink, gui::Harness, wake::Waker};
 use whisperia_e2e::{
     gui::*,
     net,
@@ -115,7 +115,11 @@ fn mute_and_deafen_are_shown_and_explained_on_hover() {
     assert!(panda.screen().contains("Panda is muted"));
     picture(&panda, "18-muted-and-deafened");
 
-    assert!(!panda.has_text("Undeafen"));
+    assert!(
+        !panda.has_text("Undeafen"),
+        "a button just pressed keeps its tip to itself"
+    );
+    panda.mouse_leaves();
     hover(&mut panda, "Undeafen");
     wait_for_text(&mut panda, "Undeafen");
     picture(&panda, "19-tip");
@@ -128,6 +132,28 @@ fn mute_and_deafen_are_shown_and_explained_on_hover() {
         ui.has("Mute microphone")
     });
     assert!(!panda.screen().contains("Panda is muted"));
+}
+
+#[test]
+fn the_tip_of_a_button_names_the_key_that_does_the_same() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let (link, _desktop, _commands) = DesktopLink::channels(&Waker::default());
+    let mut panda = opening(named("Panda")).desktop(link).open();
+    enter_general(&mut panda, &server.address(), "Panda");
+    hover(&mut panda, "Mute microphone");
+    wait_for_text(&mut panda, "Mute");
+    assert!(panda.has_text("Ctrl+Alt+M"), "{}", panda.screen());
+    picture(&panda, "19b-tip-with-its-key");
+}
+
+#[test]
+fn without_the_keyboard_hook_a_tip_names_no_key() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    hover(&mut panda, "Mute microphone");
+    wait_for_text(&mut panda, "Mute");
+    assert!(!panda.screen().contains("Ctrl+"), "{}", panda.screen());
 }
 
 #[test]
@@ -172,6 +198,73 @@ fn a_person_can_be_turned_down() {
 }
 
 #[test]
+fn the_live_mark_of_somebody_sharing_starts_watching_them() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let fox = runtime.block_on(net::member(server.addr(), "Fox"));
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    wait_until(&mut panda, "Fox in the room", |ui| ui.has("Fox"));
+    assert!(!panda.has_text("LIVE"), "{}", panda.screen());
+
+    net::share_start(&fox.session, true);
+    wait_until(&mut panda, "Fox's mark", |ui| ui.has("Watch Fox's screen"));
+    hover(&mut panda, "Watch Fox's screen");
+    wait_for_text(&mut panda, "Watch");
+    picture(&panda, "20b-somebody-is-live");
+
+    press(&mut panda, "Watch Fox's screen");
+    wait_until(&mut panda, "Fox watched", |ui| {
+        !ui.has("Watch Fox's screen")
+    });
+    assert!(panda.has_text("LIVE"), "the mark stays while Fox shares");
+    assert!(
+        !panda.has("Volume of Fox"),
+        "the mark is pressed, not the line under it"
+    );
+    press(&mut panda, "Fox");
+    wait_until(&mut panda, "the volume of what Fox shows", |ui| {
+        ui.has("Volume of Fox's screen")
+    });
+    picture(&panda, "12b-a-watched-person-open");
+}
+
+#[test]
+fn in_the_smallest_window_a_crowd_scrolls_and_an_opened_line_comes_into_view() {
+    let server = TestServer::named("DESKTOP-AV83").max_peers(16).start();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let crowd = [
+        "Fox", "Mouse", "Raccoon", "Octopus", "Penguin", "Owl", "Koala", "Tiger", "Wolf",
+    ];
+    let _crowd: Vec<_> = crowd
+        .iter()
+        .map(|name| runtime.block_on(net::member(server.addr(), name)))
+        .collect();
+    let mut panda = window(named("Panda"));
+    panda.resize(720.0, 520.0);
+    enter_general(&mut panda, &server.address(), "Panda");
+    wait_until(&mut panda, "the crowd", |ui| ui.has("Wolf"));
+    let (_, foot) = middle_of(&panda, "Connection details");
+    let (_, last) = middle_of(&panda, "Wolf");
+    assert!(
+        last > foot,
+        "ten people do not fit above the buttons: the last one stands at {last}, the buttons at {foot}"
+    );
+    picture(&panda, "42-full-room-small");
+
+    press(&mut panda, "Wolf");
+    wait_until(&mut panda, "Wolf's line open", |ui| {
+        ui.has("Volume of Wolf")
+    });
+    let (_, volume) = middle_of(&panda, "Volume of Wolf");
+    assert!(
+        volume < foot,
+        "what an opened line holds is scrolled into view: the volume at {volume}, the buttons at {foot}"
+    );
+    picture(&panda, "42b-the-last-one-open");
+}
+
+#[test]
 fn a_rename_in_a_room_is_told_to_the_others_but_the_same_name_is_not() {
     let server = TestServer::start("DESKTOP-AV83");
     let mut room = room_of(&server, &["Panda", "Mouse"]);
@@ -184,7 +277,7 @@ fn a_rename_in_a_room_is_told_to_the_others_but_the_same_name_is_not() {
     press(panda, "Profile");
     wait_for_value(panda, "Your name", "Panda");
     type_into(panda, "Your name", "Panda");
-    press(panda, "Your name");
+    panda.enter();
     assert!(
         !panda.screen().contains("You are now"),
         "the same name is no rename\n{}",
@@ -192,7 +285,7 @@ fn a_rename_in_a_room_is_told_to_the_others_but_the_same_name_is_not() {
     );
 
     type_into(panda, "Your name", "Codependency");
-    press(panda, "Your name");
+    panda.enter();
     press(panda, "Close");
     wait_for(panda, "Codependency (you)");
     wait_for(mouse, "Panda is now Codependency");
@@ -224,6 +317,33 @@ fn connection_details_show_round_trip_loss_and_certificate() {
     picture(&panda, "06-numbers");
     panda.escape();
     wait_until_gone(&mut panda, "Round trip, last 30 seconds");
+}
+
+#[test]
+fn connection_details_left_open_do_not_come_back_in_the_next_room() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut room = room_of(&server, &["Fox", "Panda"]);
+    let [fox, panda] = &mut room[..] else {
+        unreachable!("two were asked for");
+    };
+    press(panda, "Connection details");
+    wait_for(panda, "Round trip, last 30 seconds");
+
+    press(fox, "Panda");
+    press(fox, "Kick Panda from the room");
+    press(fox, "Kick Panda");
+    wait_for(panda, "[button] Enter General");
+    assert!(panda.tap("Fox kicked you from \"General\"."));
+    wait_until(panda, "the word about the kick put away", |ui| {
+        ui.notice().is_none()
+    });
+    press(panda, "Enter General");
+    wait_for(panda, "Panda (you)");
+    assert!(
+        !panda.screen().contains("Round trip, last 30 seconds"),
+        "{}",
+        panda.screen()
+    );
 }
 
 #[test]

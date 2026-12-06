@@ -218,7 +218,6 @@ fn a_broken_microphone_is_named_leads_to_the_settings_and_goes_away_by_itself() 
     let server = TestServer::start("DESKTOP-9FJD");
     let backend = FakeBackend::quiet(48_000, Some((440.0, 0.3)));
     let mut panda = opening(named("Panda")).backend(backend.clone()).open();
-    panda.resize(292.0, 720.0);
     enter_general(&mut panda, &server.address(), "Panda");
     wait_for(&mut panda, "[button] Connection details");
     assert!(!panda.screen().contains("not working"));
@@ -314,4 +313,129 @@ fn a_lit_button_ends_the_microphone_test() {
     });
     assert!(panda.has("Mute microphone"), "not muted after all");
     assert!(panda.has("Deafen"));
+}
+
+#[test]
+fn leaving_the_room_ends_the_microphone_test() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    start_the_test(&mut panda);
+    press(&mut panda, "Leave the room");
+    wait_until(&mut panda, "General gone with the last one in it", |ui| {
+        !ui.has("Room General")
+    });
+
+    press(&mut panda, "Open");
+    wait_for(&mut panda, "Panda (you)");
+    assert!(panda.has("Mute microphone"), "{}", panda.screen());
+    press(&mut panda, "Quick audio settings");
+    wait_until(&mut panda, "a test to start", |ui| {
+        ui.has("Test the microphone")
+    });
+}
+
+#[test]
+fn the_quick_audio_panel_opens_over_the_buttons_and_its_button_puts_it_away() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    let (_, buttons) = middle_of(&panda, "Mute microphone");
+
+    press(&mut panda, "Quick audio settings");
+    wait_for_text(&mut panda, "Audio");
+    let (x, y) = middle_of(&panda, "All audio settings");
+    assert!(
+        x < LEFT_SIDE && y < buttons,
+        "the panel belongs over the buttons at the bottom left, not at ({x}, {y})"
+    );
+
+    press(&mut panda, "Quick audio settings");
+    wait_until_text_gone(&mut panda, "Audio");
+}
+
+#[test]
+fn a_click_outside_puts_the_quick_audio_panel_away() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    press(&mut panda, "Quick audio settings");
+    wait_for_text(&mut panda, "Audio");
+    let (x, y) = middle_of(&panda, "Panda (you)");
+    panda.tap_at(x, y);
+    wait_until_text_gone(&mut panda, "Audio");
+}
+
+#[test]
+fn the_buttons_under_the_quick_audio_panel_work_while_it_is_open() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    press(&mut panda, "Quick audio settings");
+    wait_for_text(&mut panda, "Audio");
+    press(&mut panda, "Mute microphone");
+    wait_until(&mut panda, "the microphone muted", |ui| {
+        ui.has("Unmute microphone")
+    });
+    assert!(panda.has_text("Audio"), "the panel stays open");
+}
+
+#[test]
+fn the_quick_audio_panel_leads_to_all_the_audio_settings() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    press(&mut panda, "Quick audio settings");
+    press(&mut panda, "All audio settings");
+    wait_for_switch(&mut panda, "Audio", true);
+    press(&mut panda, "Close");
+    wait_until(&mut panda, "the settings closing", |ui| !ui.has("Close"));
+    assert!(
+        !panda.has("All audio settings"),
+        "the panel made way for the settings"
+    );
+}
+
+#[test]
+fn noise_suppression_lifts_only_what_is_chosen() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    press(&mut panda, "Quick audio settings");
+    wait_for(&mut panda, "[radiobutton] Noise suppression: Off");
+    wait_for_the_chosen_segment_lifted(&mut panda, "Noise suppression");
+    press(&mut panda, "Noise suppression: Strong");
+    wait_for_switch(&mut panda, "Noise suppression: Strong", true);
+    wait_for_the_chosen_segment_lifted(&mut panda, "Noise suppression");
+}
+
+#[test]
+fn the_way_to_all_the_audio_settings_is_a_grey_button_and_not_a_link() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = window(named("Panda"));
+    enter_general(&mut panda, &server.address(), "Panda");
+    press(&mut panda, "Quick audio settings");
+    wait_for(&mut panda, "[button] All audio settings");
+    assert!(is_grey(settled_colour(&mut panda, "All audio settings")));
+    hover(&mut panda, "All audio settings");
+    picture(&panda, "26c-quick-audio-all-settings");
+}
+
+#[test]
+fn a_broken_microphone_marks_the_button_that_mutes_it() {
+    let server = TestServer::start("DESKTOP-9FJD");
+    let backend = FakeBackend::quiet(48_000, Some((440.0, 0.3)));
+    let mut panda = opening(named("Panda")).backend(backend.clone()).open();
+    enter_general(&mut panda, &server.address(), "Panda");
+    wait_for(&mut panda, "[button] Connection details");
+    panda.mouse_leaves();
+    assert!(is_grey(settled_colour(&mut panda, "Mute microphone")));
+
+    backend.microphone_broken.store(true, Ordering::Relaxed);
+    wait_for(&mut panda, "Microphone not working");
+    wait_for_colour(&mut panda, "Mute microphone", is_colourful);
+    assert!(
+        is_grey(settled_colour(&mut panda, "Deafen")),
+        "the speakers are fine"
+    );
 }

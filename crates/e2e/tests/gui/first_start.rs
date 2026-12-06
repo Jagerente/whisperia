@@ -23,10 +23,18 @@ fn the_first_start_asks_for_a_name_and_a_face() {
     type_into(&mut panda, "Your name", "  Panda  ");
     wait_for_text(&mut panda, "Panda");
     assert!(panda.has_text("This is what the others see."));
-    assert!(panda.has_text("P"), "the letter of the new name");
+    assert_eq!(
+        panda.count_text("P"),
+        2,
+        "the letter of the new name, in the preview and in the cell without an animal"
+    );
     press(&mut panda, "Panda");
     wait_for_text(&mut panda, PANDA);
-    assert!(!panda.has_text("P"), "the panda took the letter's place");
+    assert_eq!(
+        panda.count_text("P"),
+        1,
+        "the panda took the letter's place in the preview"
+    );
 
     press(&mut panda, "Save");
     wait_until_gone(&mut panda, "Set up your profile");
@@ -76,6 +84,13 @@ fn the_first_start_sheet_fits_a_small_window() {
             "{label} is outside the window at ({x}, {y})"
         );
     }
+    let save = middle_of(&panda, "Save");
+    assert!(panda.scroll("Bee", 200.0));
+    assert_eq!(
+        middle_of(&panda, "Save"),
+        save,
+        "the whole sheet is in view: there is nothing to scroll to"
+    );
     picture(&panda, "01b-first-start-small");
 }
 
@@ -88,10 +103,10 @@ fn the_face_at_the_foot_opens_the_profile() {
     assert_eq!(panda.value_of("Your name").as_deref(), Some("Panda"));
     assert!(!panda.has("Save"), "the profile keeps itself");
     type_into(&mut panda, "Your name", "  Codependency ");
-    press(&mut panda, "Your name");
+    panda.enter();
     wait_for_value(&mut panda, "Your name", "Codependency");
     picture(&panda, "28-profile");
     press(&mut panda, "Close");
-    wait_until_gone(&mut panda, "[button] Profile");
+    wait_until_gone(&mut panda, "[tab] Profile");
     assert!(panda.has_text("Codependency"), "{}", panda.screen());
 }

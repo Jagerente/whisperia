@@ -1,6 +1,7 @@
 mod audio;
 mod card;
 mod chat;
+mod chrome;
 mod desktop;
 mod first_start;
 mod host;
@@ -15,4 +16,5 @@ mod servers;
 mod settings;
 mod share;
 mod theme;
+mod tips;
 mod watch;

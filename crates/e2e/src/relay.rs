@@ -18,7 +18,7 @@ struct Rules {
 impl Rules {
     fn passes(&self, every: &AtomicUsize, count: usize) -> bool {
         let nth = every.load(Ordering::Relaxed);
-        !self.cut.load(Ordering::Relaxed) && (nth == 0 || count % nth != 0)
+        !self.cut.load(Ordering::Relaxed) && (nth == 0 || !count.is_multiple_of(nth))
     }
 }
 

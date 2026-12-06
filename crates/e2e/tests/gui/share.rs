@@ -10,6 +10,8 @@ use whisperia::{
 };
 use whisperia_e2e::{gui::*, TestServer};
 
+const SMALLEST_WINDOW: (f32, f32) = (720.0, 520.0);
+
 fn paint(screen: &FakeScreen, label: &str, colour: [u8; 3]) {
     let mut painted = screen.painted.lock().unwrap();
     painted.retain(|(painted, _)| painted != label);
@@ -75,6 +77,125 @@ fn cancelling_the_picker_shares_nothing() {
     wait_until_gone(&mut panda, "Share your screen");
     assert_eq!(screen.shares_started(), 0);
     assert!(panda.has("Share my screen"));
+}
+
+#[test]
+fn a_double_click_shares_at_once() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    open_the_picker(&mut panda);
+    assert!(panda.double_press("Screen 2"));
+    wait_for_text(&mut panda, "You are sharing Screen 2");
+    assert!(!panda.screen().contains("Share your screen"));
+    assert_eq!(screen.labels_shown(), ["Screen 2"]);
+}
+
+#[test]
+fn enter_shares_what_is_chosen() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    open_the_picker(&mut panda);
+    panda.enter();
+    panda.tick();
+    assert!(
+        panda.screen().contains("Share your screen"),
+        "nothing is chosen yet"
+    );
+    press(&mut panda, "Screen 2");
+    wait_for_switch(&mut panda, "Screen 2", true);
+    panda.enter();
+    wait_for_text(&mut panda, "You are sharing Screen 2");
+    assert_eq!(screen.shares_started(), 1);
+}
+
+#[test]
+fn escape_closes_the_picker_after_a_choice() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    open_the_picker(&mut panda);
+    press(&mut panda, "Screen 2");
+    wait_for_switch(&mut panda, "Screen 2", true);
+    panda.escape();
+    wait_until_gone(&mut panda, "Share your screen");
+    assert_eq!(screen.shares_started(), 0);
+}
+
+#[test]
+fn a_lone_screen_is_chosen_already() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    screen
+        .listed
+        .lock()
+        .unwrap()
+        .retain(|(_, label, _)| label != "Screen 2");
+    press(&mut panda, "Share my screen");
+    wait_for_switch(&mut panda, "Screen 1", true);
+    wait_for(&mut panda, "With everything this PC plays");
+    picture(&panda, "14d-one-screen");
+}
+
+#[test]
+fn enter_shares_a_lone_screen_without_a_click() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    screen
+        .listed
+        .lock()
+        .unwrap()
+        .retain(|(_, label, _)| label != "Screen 2");
+    press(&mut panda, "Share my screen");
+    wait_for_switch(&mut panda, "Screen 1", true);
+    panda.enter();
+    wait_for_text(&mut panda, "You are sharing Screen 1");
+    assert_eq!(screen.labels_shown(), ["Screen 1"]);
+}
+
+#[test]
+fn each_choice_in_the_picker_lifts_only_what_is_chosen() {
+    let mut two = two_with_screens();
+    let panda = &mut two.panda;
+    open_the_picker(panda);
+    for group in ["What to share", "Resolution", "Frames per second"] {
+        wait_for_the_chosen_segment_lifted(panda, group);
+    }
+    press(panda, "Resolution: 720p");
+    wait_for_switch(panda, "Resolution: 720p", true);
+    wait_for_the_chosen_segment_lifted(panda, "Resolution");
+}
+
+#[test]
+fn the_picker_fits_the_smallest_window() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, screen) = sharer(&server);
+    let (width, height) = SMALLEST_WINDOW;
+    panda.resize(width, height);
+    for extra in 0..4 {
+        list_window(&screen, &format!("Window {extra}"));
+    }
+    open_the_picker(&mut panda);
+    press(&mut panda, "What to share: Windows");
+    wait_until(&mut panda, "the windows to choose from", |ui| {
+        ui.has("GitHub - File Explorer")
+    });
+    picture(&panda, "14e-what-to-share-small");
+    let (_, top, _, tall) = panda.bounds("Share").expect("a button to share with");
+    assert!(
+        top + tall < height,
+        "the buttons left the window: {top} + {tall} in {height}"
+    );
+    let below_the_list = |ui: &Harness| middle_of(ui, "Window 3").1 > top;
+    assert!(
+        below_the_list(&panda),
+        "the list is not longer than its room"
+    );
+    assert!(panda.scroll("GitHub - File Explorer", 600.0));
+    wait_until(&mut panda, "the list scrolled to its end", |ui| {
+        !below_the_list(ui)
+    });
+    press(&mut panda, "Window 3");
+    press(&mut panda, "Share");
+    wait_for_text(&mut panda, "You are sharing Window 3");
 }
 
 #[test]
@@ -146,14 +267,7 @@ fn resolution_and_frame_rate_are_asked_in_the_picker_and_used() {
     assert_eq!(screen.labels_shown(), ["GitHub - File Explorer"]);
     let settings = screen.settings_seen();
     assert_eq!((settings[0].max_height, settings[0].fps), (720, 15));
-    wait_for_text(&mut panda, "You are sharing");
-    assert!(
-        panda
-            .screen()
-            .contains("GitHub - File Explorer, 1280 x 720, 15 fps"),
-        "{}",
-        panda.screen()
-    );
+    wait_for_text(&mut panda, "1280 x 720, 15 fps");
     picture(&panda, "32-my-share");
 }
 
@@ -171,7 +285,21 @@ fn the_card_says_what_is_really_sent() {
     let server = TestServer::start("DESKTOP-6TNC");
     let (mut panda, _screen) = sharer(&server);
     share_window(&mut panda, "GitHub - File Explorer");
-    wait_for(&mut panda, "GitHub - File Explorer, 1920 x 1080, 60 fps");
+    wait_for_text(&mut panda, "You are sharing GitHub - File Explorer");
+    wait_for_text(&mut panda, "1920 x 1080, 60 fps");
+}
+
+#[test]
+fn a_share_is_stopped_from_its_card() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let (mut panda, _screen) = sharer(&server);
+    share_window(&mut panda, "GitHub - File Explorer");
+    press(&mut panda, "Stop sharing");
+    wait_until(&mut panda, "the share stopped", |ui| {
+        ui.has("Share my screen")
+    });
+    assert!(!panda.has("Stop sharing"), "{}", panda.screen());
+    assert!(!panda.has_text("1920 x 1080, 60 fps"), "{}", panda.screen());
 }
 
 #[test]
@@ -186,7 +314,7 @@ fn the_quality_changes_while_sharing_without_starting_again() {
     picture(&panda, "52-change-what-is-shared");
     press(&mut panda, "Apply");
     wait_until_gone(&mut panda, "Change what you share");
-    wait_for(&mut panda, "GitHub - File Explorer, 1280 x 720, 30 fps");
+    wait_for_text(&mut panda, "1280 x 720, 30 fps");
     assert_eq!(screen.shares_started(), 1);
     let settings = screen.settings_seen();
     assert_eq!(settings.len(), 2, "{settings:?}");
@@ -222,11 +350,11 @@ fn the_stream_follows_the_size_of_the_shared_window() {
     let server = TestServer::start("DESKTOP-6TNC");
     let (mut panda, screen) = sharer(&server);
     share_window(&mut panda, "GitHub - File Explorer");
-    wait_for(&mut panda, "GitHub - File Explorer, 1920 x 1080, 60 fps");
+    wait_for_text(&mut panda, "1920 x 1080, 60 fps");
     screen.tell_what_is_shared(SourceNews::Resized((1200, 900)));
-    wait_for(&mut panda, "GitHub - File Explorer, 1200 x 900, 60 fps");
+    wait_for_text(&mut panda, "1200 x 900, 60 fps");
     screen.tell_what_is_shared(SourceNews::Resized((3000, 2000)));
-    wait_for(&mut panda, "GitHub - File Explorer, 2160 x 1440, 60 fps");
+    wait_for_text(&mut panda, "2160 x 1440, 60 fps");
     assert_eq!(screen.shares_started(), 1);
 }
 
@@ -235,21 +363,18 @@ fn a_minimized_share_is_told_to_the_sharer_and_the_watchers() {
     let mut two = room_with_a_share();
     watch(&mut two.raccoon, "Panda");
     let said = "Panda minimized the window. The picture comes back when it is open.";
+    let told = "The window is minimized: the others see its last picture until you open it.";
 
     two.panda_screen.tell_what_is_shared(SourceNews::Minimized);
-    wait_for_text(
-        &mut two.panda,
-        "The window is minimized: the others see its last picture until you open it.",
-    );
+    wait_for_text(&mut two.panda, told);
+    picture(&two.panda, "54b-my-minimized-share");
     wait_for_text(&mut two.raccoon, said);
     assert!(two.raccoon.has("Stop watching Panda"));
     picture(&two.raccoon, "54-a-minimized-share");
 
     two.panda_screen.tell_what_is_shared(SourceNews::Restored);
+    wait_until_text_gone(&mut two.panda, told);
     wait_until_text_gone(&mut two.raccoon, said);
-    assert!(!two
-        .panda
-        .has_text("The window is minimized: the others see its last picture until you open it."));
 }
 
 #[test]
@@ -265,9 +390,9 @@ fn the_share_moves_to_another_window_and_the_watcher_keeps_watching() {
     });
     let before = viewer.shown().len();
     press(&mut two.panda, "Apply");
-    wait_for(
+    wait_for_text(
         &mut two.panda,
-        "whisperia - Visual Studio Code, 1920 x 1080, 60 fps",
+        "You are sharing whisperia - Visual Studio Code",
     );
     assert_eq!(
         two.panda_screen.labels_shown(),
@@ -298,7 +423,8 @@ fn cancelling_a_change_keeps_the_share_as_it_was() {
     press(&mut panda, "Resolution: 720p");
     press(&mut panda, "Cancel");
     wait_until_gone(&mut panda, "Change what you share");
-    wait_for(&mut panda, "GitHub - File Explorer, 1920 x 1080, 60 fps");
+    assert!(panda.has_text("You are sharing GitHub - File Explorer"));
+    assert!(panda.has_text("1920 x 1080, 60 fps"));
     assert_eq!(screen.labels_shown(), ["GitHub - File Explorer"]);
     assert_eq!(screen.settings_seen().len(), 1);
 }
@@ -382,10 +508,14 @@ fn the_last_kind_shared_is_offered_first_and_a_long_list_scrolls_to_its_end() {
         "a window was shared last"
     );
     wait_until_gone(&mut panda, "Finding screens and windows");
-    assert!(!panda.has("Window 8"), "not in sight yet");
+    let below_the_list = |ui: &Harness| middle_of(ui, "Window 8").1 > middle_of(ui, "Share").1;
+    assert!(
+        below_the_list(&panda),
+        "the last window is in sight already"
+    );
     assert!(panda.scroll("GitHub - File Explorer", 900.0));
     wait_until(&mut panda, "the list scrolled to its end", |ui| {
-        ui.is_on("Window 8") == Some(false)
+        !below_the_list(ui)
     });
     picture(&panda, "16-many-windows");
     press(&mut panda, "Window 8");

@@ -49,7 +49,7 @@ fn a_first_visit_says_nothing() {
     let mut panda = window(named("Panda"));
     type_into(&mut panda, "Server address", &server.address());
     press(&mut panda, "Connect");
-    wait_for(&mut panda, "[button] New room");
+    wait_for(&mut panda, "[listboxoption] New room");
     assert!(panda.notice().is_none(), "{:?}", panda.notice());
 }
 
@@ -83,7 +83,7 @@ fn a_typed_address_connects_is_remembered_and_forgotten() {
     );
 
     press(&mut panda, "Connect to DESKTOP-AV83");
-    wait_for(&mut panda, "[button] New room");
+    wait_for(&mut panda, "[listboxoption] New room");
     press(&mut panda, "Disconnect");
     wait_for(&mut panda, "Connect to DESKTOP-AV83");
     press(&mut panda, "Forget DESKTOP-AV83");
@@ -126,20 +126,77 @@ fn a_password_is_asked_for_only_by_a_server_that_wants_one() {
 }
 
 #[test]
-fn a_server_that_shows_another_certificate_is_refused_until_the_user_says_yes() {
+fn a_wrong_server_password_is_not_kept_in_the_field() {
+    let server = TestServer::named("DESKTOP-P4LW")
+        .password("correct_pass")
+        .start();
+    let mut panda = window(named("Panda"));
+    type_into(&mut panda, "Server address", &server.address());
+    press(&mut panda, "Connect");
+    wait_for(&mut panda, "asks for a password");
+    type_into(&mut panda, "Password", "wrong_pass");
+    press(&mut panda, "Connect with this password");
+    wait_for(&mut panda, "That was not the password");
+
+    press(&mut panda, "Connect with this password");
+    assert!(
+        panda.screen().contains("That was not the password") && !panda.has_text("Connecting"),
+        "nothing is tried until a password is typed again:\n{}",
+        panda.screen()
+    );
+}
+
+#[test]
+fn the_server_password_can_be_left_untyped() {
+    let server = TestServer::named("DESKTOP-P4LW")
+        .password("correct_pass")
+        .start();
+    let mut panda = window(named("Panda"));
+    type_into(&mut panda, "Server address", &server.address());
+    press(&mut panda, "Connect");
+    wait_for(&mut panda, "asks for a password");
+    press(&mut panda, "Cancel");
+    wait_for(&mut panda, "Not connected.");
+    assert!(panda.has_text("Servers"), "{}", panda.screen());
+    assert!(!panda.screen().contains("asks for a password"));
+}
+
+fn before_another_certificate() -> (Window, TestServer) {
     let mut first = TestServer::start("DESKTOP-9FJD");
     let port = first.port();
     let mut panda = window(named("Panda"));
     type_into(&mut panda, "Server address", &first.address());
     press(&mut panda, "Connect");
-    wait_for(&mut panda, "[button] New room");
+    wait_for(&mut panda, "[listboxoption] New room");
     press(&mut panda, "Disconnect");
     wait_for(&mut panda, "Connect to DESKTOP-9FJD");
 
     first.stop();
-    let _second = TestServer::named("DESKTOP-9FJD").on_port(port).start();
+    let second = TestServer::named("DESKTOP-9FJD").on_port(port).start();
     press(&mut panda, "Connect to DESKTOP-9FJD");
     wait_for(&mut panda, "This server looks different");
+    (panda, second)
+}
+
+#[test]
+fn another_certificate_is_refused_with_a_press() {
+    let (mut panda, _second) = before_another_certificate();
+    press(&mut panda, "Do not connect");
+    wait_for(&mut panda, "The remembered certificate was kept.");
+    assert!(panda.has_text("Servers"), "{}", panda.screen());
+}
+
+#[test]
+fn another_certificate_is_trusted_from_the_keyboard_by_going_to_its_button() {
+    let (mut panda, _second) = before_another_certificate();
+    panda.tab();
+    panda.enter();
+    wait_for(&mut panda, "[listboxoption] New room");
+}
+
+#[test]
+fn a_server_that_shows_another_certificate_is_refused_until_the_user_says_yes() {
+    let (mut panda, _second) = before_another_certificate();
     assert!(panda
         .screen()
         .contains("\"DESKTOP-9FJD\" shows a different certificate from last time"));
@@ -302,6 +359,17 @@ fn a_server_of_another_version_says_which_one_to_update() {
         &mut panda,
         "\"DESKTOP-P4LW\" has another Whisperia version. Update the older one.",
     );
+}
+
+#[test]
+fn what_is_said_about_another_version_is_put_away_with_ok() {
+    let (mut panda, _scene) = remembered_servers();
+    wait_for_status(&mut panda, "DESKTOP-P4LW", OTHER);
+    press(&mut panda, "Connect to DESKTOP-P4LW");
+    wait_for(&mut panda, "[button] OK");
+    press(&mut panda, "OK");
+    wait_until_gone(&mut panda, "[button] OK");
+    assert!(!panda.screen().contains("Update the older one."));
 }
 
 #[test]

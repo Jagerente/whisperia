@@ -1,4 +1,4 @@
-use whisperia_e2e::{gui::*, TestServer};
+use whisperia_e2e::{gui::*, net, TestServer};
 
 const SIDEBAR: f32 = 292.0;
 const KICK_RACCOON: &str = "Kick Raccoon? They can come back unless the room asks for a password.";
@@ -147,4 +147,30 @@ fn the_card_of_someone_sharing_starts_watching_their_screen() {
     open_card(&mut two.raccoon, "Panda");
     press(&mut two.raccoon, "Watch the screen of Panda");
     wait_for(&mut two.raccoon, "[button] Stop watching Panda");
+}
+
+#[test]
+fn a_card_that_started_watching_closes_and_the_live_mark_offers_nothing_more() {
+    let server = TestServer::start("DESKTOP-6TNC");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let panda = runtime.block_on(net::member(server.addr(), "Panda"));
+    let mut raccoon = window(named("Raccoon"));
+    enter_general(&mut raccoon, &server.address(), "Raccoon");
+    net::share_start(&panda.session, false);
+    net::say(&panda.session, "Look");
+    wait_for_text(&mut raccoon, "Look");
+    wait_until(&mut raccoon, "Panda's mark", |ui| {
+        ui.has("Watch Panda's screen")
+    });
+
+    open_card(&mut raccoon, "Panda");
+    picture(&raccoon, "11h-card-of-someone-sharing");
+    press(&mut raccoon, "Watch the screen of Panda");
+    wait_until(&mut raccoon, "Panda watched", |ui| {
+        !ui.has("Watch Panda's screen")
+    });
+    assert!(
+        !raccoon.has("Watch the screen of Panda"),
+        "the card is put away"
+    );
 }

@@ -147,6 +147,15 @@ fn a_full_room_refuses_and_says_so() {
 }
 
 #[test]
+fn the_way_to_remove_the_password_is_a_grey_button_and_not_a_link() {
+    let server = TestServer::start("DESKTOP-AV83");
+    let mut panda = host_of_backroom(&server, Some("owl"), 2.0);
+    press(&mut panda, "Room settings");
+    wait_for(&mut panda, "[button] Remove the password");
+    assert!(is_grey(settled_colour(&mut panda, "Remove the password")));
+}
+
+#[test]
 fn the_host_changes_and_removes_the_password() {
     let server = TestServer::start("DESKTOP-AV83");
     let mut panda = host_of_backroom(&server, Some("owl"), 2.0);
@@ -157,7 +166,10 @@ fn the_host_changes_and_removes_the_password() {
         ui.has("Remove the password")
     });
     assert!(panda.has_text("The room asks for a password"));
-    assert!(panda.has_text("New password"), "{}", panda.screen());
+    assert_eq!(
+        panda.placeholder_of("Room password").as_deref(),
+        Some("New password")
+    );
     assert_eq!(panda.value_of("Room size").as_deref(), Some("2"));
     wait_for_colour(&mut panda, "The room asks for a password", is_red);
     picture(&panda, "47-the-room-settings");
@@ -177,13 +189,15 @@ fn the_host_changes_and_removes_the_password() {
         "told in the chat, not in a toast"
     );
     assert!(!panda.has("Enter"), "the field lets go once it is set");
-    assert!(panda.has_text("New password"));
-    type_into(&mut panda, "Room password", "x");
-    assert!(
-        !panda.has("Enter"),
-        "the field let go once the password was set"
+    assert_eq!(
+        panda.value_of("Room password").unwrap_or_default(),
+        "",
+        "what was typed is not kept in the field"
     );
-    type_into(&mut panda, "Room password", "");
+    assert_eq!(
+        panda.placeholder_of("Room password").as_deref(),
+        Some("New password")
+    );
 
     assert!(panda.has_text("Password"), "the row says what it is");
     assert!(panda.has_text("Room size"), "the row says what it is");
@@ -202,7 +216,10 @@ fn the_host_changes_and_removes_the_password() {
     });
     press(&mut panda, "Remove the password");
     wait_for_text(&mut panda, "The room has no password");
-    assert!(panda.has_text("No password"), "{}", panda.screen());
+    assert_eq!(
+        panda.placeholder_of("Room password").as_deref(),
+        Some("No password")
+    );
     assert!(!panda.has("Remove the password"));
     assert!(!panda.has("Enter"), "what was typed is let go");
     wait_for_colour(&mut panda, "The room has no password", is_grey);
@@ -231,7 +248,10 @@ fn the_host_changes_the_size_and_the_others_are_told() {
         !panda.has("Enter"),
         "touching the slider lets go of the password"
     );
-    assert!(panda.has_text("No password"));
+    assert_eq!(
+        panda.placeholder_of("Room password").as_deref(),
+        Some("No password")
+    );
     assert_eq!(
         panda.value_of("Room size").as_deref(),
         Some("26"),
