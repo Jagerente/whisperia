@@ -36,7 +36,7 @@ Memory it takes:
 Client:
 
 - Windows 10 2004 or newer.
-- Sharing a screen needs a video card with a hardware H.264 encoder, watching one needs Direct3D 12.
+- Sharing a screen needs a video card with a hardware H.264 encoder, watching one needs a video card that decodes H.264.
 
 Server:
 
@@ -97,7 +97,7 @@ The container uses the host's network, so the server is found on the local netwo
 ## Stack
 
 - Rust, both the client and the server.
-- [Slint](https://slint.dev) for the window, drawn by Skia on wgpu over Direct3D 12, or by Slint's software renderer where Direct3D 12 does not start.
+- [GPUI](https://www.gpui.rs) with the components of [gpui-kit](https://gpui-kit.com) for the window, drawn by Direct3D 11.
 - QUIC ([quinn](https://github.com/quinn-rs/quinn)) for everything on the network, a self-signed certificate ([rcgen](https://github.com/rustls/rcgen)) that the client pins on first use, mDNS ([mdns-sd](https://github.com/keepsimple1/mdns-sd)) to find servers on the local network.
 - Sound through WASAPI ([cpal](https://github.com/RustAudio/cpal)), voice in [Opus](https://opus-codec.org).
 - Noise suppression with [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet) run by [tract](https://github.com/sonos/tract), or RNNoise ([nnnoiseless](https://github.com/jneem/nnnoiseless)) as the lighter one.
